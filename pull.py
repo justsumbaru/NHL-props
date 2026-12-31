@@ -32,7 +32,8 @@ def summary(kind, season):
     rows = []
     while True:
         query = urllib.parse.urlencode({"start": len(rows), "limit": 100,
-                                        "cayenneExp": f"seasonId={season} and gameTypeId=2"},
+                                        "isAggregate": "false", "isGame": "false",
+                                        "cayenneExp": f"gameTypeId=2 and seasonId<={season} and seasonId>={season}"},
                                        quote_via=urllib.parse.quote)
         page = get(f"{STATS}/{kind}?{query}")
         rows += page["data"]
