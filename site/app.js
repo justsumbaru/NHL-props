@@ -37,16 +37,51 @@ function goalieStats(goalie, team, venue) {
   };
 }
 
+// The game picked in the menu wins over the team's next game.
+function gameFor(team) {
+  const g = (data.games || [])[$('game').value === '' ? -1 : +$('game').value];
+  if (!g || (g.home !== team && g.away !== team)) {
+    const onDate = (data.games || []).find((x) => x.date === $('date').value && (x.home === team || x.away === team));
+    return onDate ? context(onDate, team) : data.next[team];
+  }
+  return context(g, team);
+}
+const context = (g, team) => ({ opp: g.home === team ? g.away : g.home, venue: g.home === team ? 'H' : 'A', start: g.start });
+const time = (start) => new Date(start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+function fillGames() {
+  const date = $('date').value;
+  const options = (data.games || []).map((g, i) => ({ g, i })).filter(({ g }) => date === '' || g.date === date)
+    .map(({ g, i }) => option(String(i), g.away + ' at ' + g.home + ' · ' + time(g.start)));
+  $('game').replaceChildren(option('', 'All games'), ...options);
+  $('game').value = '';
+}
+
+function playingTeams() {
+  const games = data.games || [];
+  if ($('game').value !== '') { const g = games[+$('game').value]; return [g.away, g.home]; }
+  if ($('date').value !== '') return games.filter((g) => g.date === $('date').value).flatMap((g) => [g.away, g.home]);
+  return null;
+}
+
+function fillTeams() {
+  const playing = playingTeams();
+  const teams = [...new Set(data.players.map((p) => p.team))].filter((t) => !playing || playing.includes(t)).sort();
+  $('team').replaceChildren(option('all', playing ? 'Both / all playing' : 'All teams'), ...teams.map((t) => option(t, t)));
+  $('team').value = 'all';
+}
+
 function fillPlayers() {
   const team = $('team').value, group = $('group').value;
-  const list = data.players.filter((p) => (team === 'all' || p.team === team) && (group === 'all' || p[group]))
+  const playing = playingTeams();
+  const list = data.players.filter((p) => (!playing || playing.includes(p.team)) && (team === 'all' || p.team === team) && (group === 'all' || p[group]))
     .sort((a, b) => a.name.localeCompare(b.name));
   $('player').replaceChildren(...list.map((p) => option(p.id, p.name + ' (' + p.team + ')')));
 }
 
 function fillGoalies() {
   const p = data.players.find((x) => x.id == $('player').value);
-  const next = p && data.next[p.team];
+  const next = p && gameFor(p.team);
   const list = next ? data.goalies.filter((g) => g.team === next.opp) : [];
   const starts = (g) => g.games.filter((x) => x[6] === data.season).length;
   list.sort((a, b) => starts(b) - starts(a));
@@ -57,7 +92,7 @@ function render() {
   const p = data.players.find((x) => x.id == $('player').value);
   if (!p) return;
   const line = state.lines[state.stat];
-  const next = data.next[p.team];
+  const next = gameFor(p.team);
   const opp = next ? next.opp : null;
   const season = p.games.filter((g) => g[6] === data.season);
   const h2h = p.games.filter((g) => g[2] === opp);
@@ -122,10 +157,16 @@ function render() {
 fetch('data.json', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
   data = d;
   $('updated').textContent = 'Updated ' + new Date(d.updated).toLocaleString();
-  const teams = [...new Set(d.players.map((p) => p.team))].sort();
-  $('team').replaceChildren(option('all', 'All teams'), ...teams.map((t) => option(t, t)));
+  const dates = [...new Set((d.games || []).map((g) => g.date))].sort();
+  const label = (day) => new Date(day + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  $('date').replaceChildren(option('', 'All dates'), ...dates.map((day) => option(day, label(day))));
+  $('date').value = '';
+  fillGames();
+  fillTeams();
   const refresh = () => { fillPlayers(); fillGoalies(); $('odds').value = ''; render(); };
   $('team').onchange = $('group').onchange = refresh;
+  $('date').onchange = () => { fillGames(); fillTeams(); refresh(); };
+  $('game').onchange = () => { fillTeams(); refresh(); };
   $('player').onchange = () => { fillGoalies(); $('odds').value = ''; render(); };
   $('goalie').onchange = render;
   $('odds').oninput = render;

@@ -64,16 +64,18 @@ def logs(pid, seasons):
     return sorted(out, key=lambda g: g["gameDate"], reverse=True)
 
 
-def next_games(today):
-    upcoming = {}
+def schedule(today):
+    """Return each team's next game, and every unplayed game this week by date."""
+    upcoming, listed = {}, []
     for day in get(f"{WEB}/schedule/{today.isoformat()}").get("gameWeek", []):
         for g in day["games"]:
             if g.get("gameState") in ("OFF", "FINAL"):
                 continue
             home, away = g["homeTeam"]["abbrev"], g["awayTeam"]["abbrev"]
+            listed.append({"date": day["date"], "home": home, "away": away, "start": g["startTimeUTC"]})
             for team, opp, venue in ((home, away, "H"), (away, home, "A")):
                 upcoming.setdefault(team, {"opp": opp, "venue": venue, "start": g["startTimeUTC"]})
-    return upcoming
+    return upcoming, listed
 
 
 def main():
@@ -112,10 +114,11 @@ def main():
     total = len(players) + len(goalies) + failed
     if not players or failed > total * 0.05:
         sys.exit(f"Too many failures ({failed} of {total}); keeping the last good page.")
+    upcoming, games = schedule(today)
     os.makedirs("site", exist_ok=True)
     with open("site/data.json", "w") as f:
         json.dump({"updated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                   "season": seasons[0], "next": next_games(today),
+                   "season": seasons[0], "next": upcoming, "games": games,
                    "players": players, "goalies": goalies}, f, separators=(",", ":"))
     print(f"{len(players)} skaters, {len(goalies)} goalies, {failed} skipped")
 
