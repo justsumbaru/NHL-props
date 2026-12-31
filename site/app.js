@@ -88,12 +88,14 @@ function renderTop() {
       }
     }
   }
-  picks.sort((a, b) => b.chance - a.chance);
+  // Best h2h hit rate first, then % chance. Under 3 meetings is too thin to lead, so those go last.
+  const rank = (x) => x.h2h.length >= 3 ? hitRate(x.h2h, lineFor(x.p)) : -1;
+  picks.sort((a, b) => rank(b) - rank(a) || b.chance - a.chance || b.h2h.length - a.h2h.length);
   $('topTitle').textContent = 'Top 10 ' + state.stat + (date ? ', ' + day(date) : '');
   $('top').replaceChildren(...picks.slice(0, 10).map((x, i) => {
     const b = document.createElement('button');
-    b.textContent = (i + 1) + '. ' + x.p.name + ' (' + x.p.team + (x.next.venue === 'H' ? ' vs ' : ' at ') + x.next.opp + ') · ' + x.chance + '%' +
-      '\nOver ' + lineFor(x.p) + ' · Season ' + pct(hitRate(x.season, lineFor(x.p))) + ' · H2H ' + pct(hitRate(x.h2h, lineFor(x.p))) + ' in ' + x.h2h.length;
+    b.textContent = (i + 1) + '. ' + x.p.name + ' (' + x.p.team + (x.next.venue === 'H' ? ' vs ' : ' at ') + x.next.opp + ') · H2H ' + pct(hitRate(x.h2h, lineFor(x.p))) + ' in ' + x.h2h.length +
+      '\nOver ' + lineFor(x.p) + ' · Chance ' + x.chance + '% · Season ' + pct(hitRate(x.season, lineFor(x.p)));
     b.onclick = () => {
       $('date').value = date; fillGames(); fillTeams(); $('group').value = 'all'; fillPlayers();
       $('player').value = x.p.id; render();
