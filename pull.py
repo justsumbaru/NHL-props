@@ -27,21 +27,19 @@ def season_ids(today):
 
 
 def team_players():
-    """Current roster of every team, with this season's games and ice time."""
-    skaters, goalies = [], []
+    """Current skaters of every team, with this season's games and ice time."""
+    skaters = []
     for row in get(f"{WEB}/standings/now")["standings"]:
         team = row["teamAbbrev"]["default"]
         roster = get(f"{WEB}/roster/{team}/current")
-        current = {p["id"] for group in ("forwards", "defensemen", "goalies") for p in roster.get(group, [])}
-        stats = get(f"{WEB}/club-stats/{team}/now")
-        for kind, out in (("skaters", skaters), ("goalies", goalies)):
-            for r in stats.get(kind, []):
-                if r["playerId"] not in current or not r.get("gamesPlayed"):
-                    continue
-                out.append({"id": r["playerId"], "team": team, "pos": r.get("positionCode", "G"),
+        current = {p["id"] for group in ("forwards", "defensemen") for p in roster.get(group, [])}
+        for r in get(f"{WEB}/club-stats/{team}/now").get("skaters", []):
+            if r["playerId"] not in current or not r.get("gamesPlayed"):
+                continue
+            skaters.append({"id": r["playerId"], "team": team, "pos": r["positionCode"],
                             "name": f'{r["firstName"]["default"]} {r["lastName"]["default"]}',
                             "gp": r["gamesPlayed"], "toi": r.get("avgTimeOnIcePerGame", 0)})
-    return skaters, goalies
+    return skaters
 
 
 def mark_groups(players):
@@ -82,7 +80,7 @@ def main():
     today = datetime.datetime.now(ZoneInfo("America/Edmonton")).date()
     seasons = season_ids(today)
     players, failed = [], 0
-    skaters, keepers = team_players()
+    skaters = team_players()
     for p in skaters:
         try:
             games = logs(p["id"], seasons)
@@ -99,19 +97,7 @@ def main():
 
     mark_groups(players)
 
-    goalies = []
-    for r in keepers:
-        try:
-            # [date, venue, opponent, shotsAgainst, goalsAgainst, decision, season, gameType]
-            games = [[g["gameDate"], "H" if g["homeRoadFlag"] == "H" else "A", g["opponentAbbrev"],
-                      g["shotsAgainst"], g["goalsAgainst"], g.get("decision"), g["season"], g["type"]]
-                     for g in logs(r["id"], seasons)]
-            goalies.append({"id": r["id"], "name": r["name"], "team": r["team"], "games": games})
-        except Exception as e:
-            failed += 1
-            print("skip", r["name"], repr(e), file=sys.stderr)
-
-    total = len(players) + len(goalies) + failed
+    total = len(players) + failed
     if not players or failed > total * 0.05:
         sys.exit(f"Too many failures ({failed} of {total}); keeping the last good page.")
     upcoming, games = schedule(today)
@@ -119,8 +105,8 @@ def main():
     with open("site/data.json", "w") as f:
         json.dump({"updated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                    "season": seasons[0], "next": upcoming, "games": games,
-                   "players": players, "goalies": goalies}, f, separators=(",", ":"))
-    print(f"{len(players)} skaters, {len(goalies)} goalies, {failed} skipped")
+                   "players": players}, f, separators=(",", ":"))
+    print(f"{len(players)} skaters, {failed} skipped")
 
 
 if __name__ == "__main__":
