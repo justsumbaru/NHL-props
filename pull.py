@@ -1,5 +1,5 @@
 """Pull NHL data into site/data.json. Personal use only (see NHL terms)."""
-import json, os, sys, time, datetime, urllib.request
+import json, os, sys, time, datetime, urllib.error, urllib.parse, urllib.request
 from zoneinfo import ZoneInfo
 
 WEB = "https://api-web.nhle.com/v1"
@@ -14,7 +14,9 @@ def get(url, tries=4):
                 data = json.load(r)
             time.sleep(0.15)
             return data
-        except Exception:
+        except Exception as e:
+            if isinstance(e, urllib.error.HTTPError):
+                print(e.code, url, e.read()[:500], file=sys.stderr)
             if i == tries - 1:
                 raise
             time.sleep(2 ** (i + 1))
@@ -26,8 +28,16 @@ def season_ids(today):
 
 
 def summary(kind, season):
-    url = f"{STATS}/{kind}?limit=-1&cayenneExp=seasonId={season}%20and%20gameTypeId=2"
-    return get(url)["data"]
+    """Read a stats report page by page."""
+    rows = []
+    while True:
+        query = urllib.parse.urlencode({"start": len(rows), "limit": 100,
+                                        "cayenneExp": f"seasonId={season} and gameTypeId=2"},
+                                       quote_via=urllib.parse.quote)
+        page = get(f"{STATS}/{kind}?{query}")
+        rows += page["data"]
+        if not page["data"] or len(rows) >= page.get("total", 0):
+            return rows
 
 
 def pick_players(rows):
