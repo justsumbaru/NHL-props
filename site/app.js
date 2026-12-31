@@ -1,8 +1,18 @@
 const $ = (id) => document.getElementById(id);
-const state = { stat: 'shots', range: 'l10', venue: 'all', lines: { shots: 2.5, points: 0.5, goals: 0.5 } };
+const state = { stat: 'shots', range: 'l10', venue: 'all', lines: {} }; // lines you've moved, by player and stat
 let data;
 const value = (g) => state.stat === 'shots' ? g[3] : state.stat === 'goals' ? g[4] : g[4] + g[5];
-const hitRate = (list) => list.length ? 100 * list.filter((g) => value(g) > state.lines[state.stat]).length / list.length : null;
+const hitRate = (list, line) => list.length ? 100 * list.filter((g) => value(g) > line).length / list.length : null;
+
+// Starting line: half a step under the player's median this season, so it matches his usual output.
+function usualLine(p) {
+  const values = p.games.filter((g) => g[6] === data.season).map(value).sort((a, b) => a - b);
+  if (!values.length) return 0.5;
+  const mid = values.length / 2;
+  const median = values.length % 2 ? values[Math.floor(mid)] : (values[mid - 1] + values[mid]) / 2;
+  return Math.max(0.5, Math.floor(median) - 0.5);
+}
+const lineFor = (p) => state.lines[p.id + state.stat] ?? usualLine(p);
 const pct = (x) => x === null ? '-' : Math.round(x) + '%';
 const savePct = (list) => { const shots = list.reduce((t, g) => t + g[3], 0); return shots ? 1 - list.reduce((t, g) => t + g[4], 0) / shots : null; };
 const sv = (x) => x === null ? '-' : x.toFixed(3).slice(1);
@@ -78,10 +88,11 @@ function estimate(p, next, gs) {
   const season = p.games.filter((g) => g[6] === data.season);
   const h2h = p.games.filter((g) => next && g[2] === next.opp);
   const w = 0.5 * Math.min(h2h.length, 8) / 8;
+  const line = lineFor(p);
   if (!season.length) return { chance: null, w, season, h2h };
   const atVenue = next ? season.filter((g) => g[1] === next.venue) : season;
-  const venueRate = atVenue.length ? hitRate(atVenue) : hitRate(season);
-  const base = w * (hitRate(h2h) || 0) + (1 - w) * (0.6 * venueRate + 0.4 * hitRate(season));
+  const venueRate = atVenue.length ? hitRate(atVenue, line) : hitRate(season, line);
+  const base = w * (hitRate(h2h, line) || 0) + (1 - w) * (0.6 * venueRate + 0.4 * hitRate(season, line));
   let adj = 0;
   if (gs && state.stat !== 'shots' && gs.season !== null) {
     adj += gs.hot ? -6 : gs.recent !== null && gs.recent <= gs.season - 0.01 ? 6 : 0;
@@ -112,12 +123,11 @@ function renderTop() {
     }
   }
   picks.sort((a, b) => b.chance - a.chance);
-  const line = state.lines[state.stat];
-  $('topTitle').textContent = 'Top 10: over ' + line + ' ' + state.stat + (date ? ', ' + day(date) : '');
+  $('topTitle').textContent = 'Top 10 ' + state.stat + (date ? ', ' + day(date) : '');
   $('top').replaceChildren(...picks.slice(0, 10).map((x, i) => {
     const b = document.createElement('button');
     b.textContent = (i + 1) + '. ' + x.p.name + ' (' + x.p.team + (x.next.venue === 'H' ? ' vs ' : ' at ') + x.next.opp + ') · ' + x.chance + '%' +
-      '\nSeason ' + pct(hitRate(x.season)) + ' · H2H ' + pct(hitRate(x.h2h)) + ' in ' + x.h2h.length;
+      '\nOver ' + lineFor(x.p) + ' · Season ' + pct(hitRate(x.season, lineFor(x.p))) + ' · H2H ' + pct(hitRate(x.h2h, lineFor(x.p))) + ' in ' + x.h2h.length;
     b.onclick = () => {
       $('date').value = date; fillGames(); fillTeams(); $('group').value = 'all'; fillPlayers();
       $('player').value = x.p.id; fillGoalies(); render();
@@ -149,7 +159,7 @@ function render() {
   renderTop();
   const p = data.players.find((x) => x.id == $('player').value);
   if (!p) return;
-  const line = state.lines[state.stat];
+  const line = lineFor(p);
   const next = gameFor(p.team);
   const opp = next ? next.opp : null;
   const season = p.games.filter((g) => g[6] === data.season);
@@ -207,7 +217,7 @@ function render() {
 
   buttons('stats', [['shots', 'Shots'], ['points', 'Points'], ['goals', 'Goals']], 'stat');
   buttons('ranges', [['season', 'Season'], ['h2h', 'H2H'], ['l5', 'L5'], ['l10', 'L10'], ['l20', 'L20']], 'range',
-    (id, text) => text + '\n' + pct(hitRate(byVenue(sets[id]))));
+    (id, text) => text + '\n' + pct(hitRate(byVenue(sets[id]), line)));
   buttons('venues', [['all', 'All'], ['H', 'Home'], ['A', 'Away']], 'venue');
 
   $('goalieInfo').textContent = gs
@@ -231,7 +241,12 @@ fetch('data.json', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
   $('game').onchange = () => { fillTeams(); refresh(); };
   $('player').onchange = () => { fillGoalies(); render(); };
   $('goalie').onchange = render;
-  const move = (step) => () => { state.lines[state.stat] = Math.min(10, Math.max(0.5, state.lines[state.stat] + step)); render(); };
+  const move = (step) => () => {
+    const p = data.players.find((x) => x.id == $('player').value);
+    if (!p) return;
+    state.lines[p.id + state.stat] = Math.min(10, Math.max(0.5, lineFor(p) + step));
+    render();
+  };
   $('down').onclick = move(-0.5);
   $('up').onclick = move(0.5);
   refresh();
