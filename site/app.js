@@ -7,12 +7,10 @@ const hitRate = (list, line) => list.length ? 100 * list.filter((g) => value(g) 
 // Starting line: half a step under the player's median this season, so it matches his usual output.
 function usualLine(p) {
   const values = p.games.filter((g) => g[6] === data.season).map(value).sort((a, b) => a - b);
-  // Shots start at 2.5 or higher (3+ shots); one shot is too low to be worth picking.
-  const floor = state.stat === 'shots' ? 2.5 : 0.5;
-  if (!values.length) return floor;
+  if (!values.length) return 0.5;
   const mid = values.length / 2;
   const median = values.length % 2 ? values[Math.floor(mid)] : (values[mid - 1] + values[mid]) / 2;
-  return Math.max(floor, Math.floor(median) - 0.5);
+  return Math.max(0.5, Math.floor(median) - 0.5);
 }
 const lineFor = (p) => state.lines[p.id + state.stat] ?? usualLine(p);
 const pct = (x) => x === null ? '-' : Math.round(x) + '%';
@@ -66,17 +64,19 @@ function fillTeams() {
 }
 
 // h2h weighs up to half (full weight at 8 meetings); the rest is 60/40 venue and season.
-function estimate(p, next) {
+function estimate(p, next, line = lineFor(p)) {
   const season = p.games.filter((g) => g[6] === data.season);
   const h2h = p.games.filter((g) => next && g[2] === next.opp);
   const w = 0.5 * Math.min(h2h.length, 8) / 8;
-  const line = lineFor(p);
   if (!season.length) return { chance: null, w, season, h2h };
   const atVenue = next ? season.filter((g) => g[1] === next.venue) : season;
   const venueRate = atVenue.length ? hitRate(atVenue, line) : hitRate(season, line);
   const base = w * (hitRate(h2h, line) || 0) + (1 - w) * (0.6 * venueRate + 0.4 * hitRate(season, line));
   return { chance: Math.max(1, Math.min(99, Math.round(base))), w, season, h2h };
 }
+
+// The Top 10 only counts shots picks of 3 or more (over 2.5). The player chart keeps the usual line.
+const topLine = (p) => state.stat === 'shots' ? Math.max(2.5, lineFor(p)) : lineFor(p);
 
 function renderTop() {
   const date = $('date').value || [...new Set((data.games || []).map((g) => g.date))].sort()[0];
@@ -85,21 +85,23 @@ function renderTop() {
     for (const team of [g.home, g.away]) {
       const next = context(g, team);
       for (const p of data.players.filter((x) => x.team === team)) {
-        const { chance, season, h2h } = estimate(p, next);
+        const { chance, season, h2h } = estimate(p, next, topLine(p));
         if (season.length >= 10) picks.push({ p, next, chance, season, h2h });
       }
     }
   }
   // Best h2h hit rate first, then % chance. Under 3 meetings is too thin to lead, so those go last.
-  const rank = (x) => x.h2h.length >= 3 ? hitRate(x.h2h, lineFor(x.p)) : -1;
+  const rank = (x) => x.h2h.length >= 3 ? hitRate(x.h2h, topLine(x.p)) : -1;
   picks.sort((a, b) => rank(b) - rank(a) || b.chance - a.chance || b.h2h.length - a.h2h.length);
   $('topTitle').textContent = 'Top 10 ' + state.stat + (date ? ', ' + day(date) : '');
   $('top').replaceChildren(...picks.slice(0, 10).map((x, i) => {
     const b = document.createElement('button');
-    b.textContent = (i + 1) + '. ' + x.p.name + ' (' + x.p.team + (x.next.venue === 'H' ? ' vs ' : ' at ') + x.next.opp + ') · H2H ' + pct(hitRate(x.h2h, lineFor(x.p))) + ' in ' + x.h2h.length +
-      '\nOver ' + lineFor(x.p) + ' · Chance ' + x.chance + '% · Season ' + pct(hitRate(x.season, lineFor(x.p)));
+    b.textContent = (i + 1) + '. ' + x.p.name + ' (' + x.p.team + (x.next.venue === 'H' ? ' vs ' : ' at ') + x.next.opp + ') · H2H ' + pct(hitRate(x.h2h, topLine(x.p))) + ' in ' + x.h2h.length +
+      '\nOver ' + topLine(x.p) + ' · Chance ' + x.chance + '% · Season ' + pct(hitRate(x.season, topLine(x.p)));
     b.onclick = () => {
       $('date').value = date; fillGames(); fillTeams(); $('group').value = 'all'; fillPlayers();
+      // Open the chart on the same line the pick was listed at.
+      if (topLine(x.p) !== lineFor(x.p)) state.lines[x.p.id + state.stat] = topLine(x.p);
       $('player').value = x.p.id; render();
       $('matchup').scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
