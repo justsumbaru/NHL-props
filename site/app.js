@@ -7,10 +7,12 @@ const hitRate = (list, line) => list.length ? 100 * list.filter((g) => value(g) 
 // Starting line: half a step under the player's median this season, so it matches his usual output.
 function usualLine(p) {
   const values = p.games.filter((g) => g[6] === data.season).map(value).sort((a, b) => a - b);
-  if (!values.length) return 0.5;
+  // Shots start at 2.5 or higher (3+ shots); one shot is too low to be worth picking.
+  const floor = state.stat === 'shots' ? 2.5 : 0.5;
+  if (!values.length) return floor;
   const mid = values.length / 2;
   const median = values.length % 2 ? values[Math.floor(mid)] : (values[mid - 1] + values[mid]) / 2;
-  return Math.max(0.5, Math.floor(median) - 0.5);
+  return Math.max(floor, Math.floor(median) - 0.5);
 }
 const lineFor = (p) => state.lines[p.id + state.stat] ?? usualLine(p);
 const pct = (x) => x === null ? '-' : Math.round(x) + '%';
