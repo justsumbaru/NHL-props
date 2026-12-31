@@ -43,14 +43,14 @@ def team_players():
 
 
 def mark_groups(players):
-    """Lines aren't published: estimate top 6 by ice time, power play by power play points."""
+    """Lines aren't published: estimate top 9 forwards by ice time, power play by power play points."""
     for team in {p["team"] for p in players}:
         mates = [p for p in players if p["team"] == team]
         regulars = [p for p in mates if p["gp"] >= 5]
-        top6 = sorted((p for p in regulars if p["pos"] != "D"), key=lambda p: -p["toi"])[:6]
+        top9 = sorted((p for p in regulars if p["pos"] != "D"), key=lambda p: -p["toi"])[:9]
         pp = sorted(regulars, key=lambda p: (-p["ppp"], -p["toi"]))[:10]
         for p in mates:
-            p["top6"], p["pp"] = p in top6, p in pp
+            p["top9"], p["pp"] = p in top9, p in pp
 
 
 def logs(pid, seasons):

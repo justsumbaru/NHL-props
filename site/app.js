@@ -110,8 +110,15 @@ function fillPlayers() {
   const team = $('team').value, group = $('group').value;
   const playing = playingTeams();
   const list = data.players.filter((p) => (!playing || playing.includes(p.team)) && (team === 'all' || p.team === team) && (group === 'all' || p[group]))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  $('player').replaceChildren(...list.map((p) => option(p.id, p.name + ' (' + p.team + ')')));
+    .sort((a, b) => (group === 'top9' ? a.team.localeCompare(b.team) : 0) || a.name.localeCompare(b.name));
+  const entry = (p) => option(p.id, p.name + ' (' + p.team + ')');
+  // Top 9 forwards is listed under a heading for each team.
+  $('player').replaceChildren(...(group !== 'top9' ? list.map(entry) : [...new Set(list.map((p) => p.team))].map((t) => {
+    const heading = document.createElement('optgroup');
+    heading.label = t;
+    heading.append(...list.filter((p) => p.team === t).map(entry));
+    return heading;
+  })));
 }
 
 function render() {
