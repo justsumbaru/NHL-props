@@ -1,12 +1,11 @@
 """Pull NHL data into site/data.json. Personal use only (see NHL terms)."""
-import json, os, sys, time, datetime, urllib.error, urllib.parse, urllib.request
+import json, os, sys, time, datetime, urllib.error, urllib.request
 from zoneinfo import ZoneInfo
 
 WEB = "https://api-web.nhle.com/v1"
-STATS = "https://api.nhle.com/stats/rest/en"
 
 
-def get(url, tries=4):
+def get(url, tries=5):
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "nhl-props-personal"})
@@ -27,37 +26,33 @@ def season_ids(today):
     return f"{start}{start + 1}", f"{start - 1}{start}"
 
 
-def summary(kind, season):
-    """Read a stats report page by page."""
-    rows = []
-    while True:
-        query = urllib.parse.urlencode({"start": len(rows), "limit": 100,
-                                        "isAggregate": "false", "isGame": "false",
-                                        "cayenneExp": f"gameTypeId=2 and seasonId<={season} and seasonId>={season}"},
-                                       quote_via=urllib.parse.quote)
-        page = get(f"{STATS}/{kind}?{query}")
-        rows += page["data"]
-        if not page["data"] or len(rows) >= page.get("total", 0):
-            return rows
+def team_players():
+    """Current roster of every team, with this season's games and ice time."""
+    skaters, goalies = [], []
+    for row in get(f"{WEB}/standings/now")["standings"]:
+        team = row["teamAbbrev"]["default"]
+        roster = get(f"{WEB}/roster/{team}/current")
+        current = {p["id"] for group in ("forwards", "defensemen", "goalies") for p in roster.get(group, [])}
+        stats = get(f"{WEB}/club-stats/{team}/now")
+        for kind, out in (("skaters", skaters), ("goalies", goalies)):
+            for r in stats.get(kind, []):
+                if r["playerId"] not in current or not r.get("gamesPlayed"):
+                    continue
+                out.append({"id": r["playerId"], "team": team, "pos": r.get("positionCode", "G"),
+                            "name": f'{r["firstName"]["default"]} {r["lastName"]["default"]}',
+                            "gp": r["gamesPlayed"], "toi": r.get("avgTimeOnIcePerGame", 0)})
+    return skaters, goalies
 
 
-def pick_players(rows):
-    """Lines aren't published, so estimate from ice time: top 6 forwards plus top 10 by power play time."""
-    teams = {}
-    for r in rows:
-        team = r["teamAbbrevs"].split(",")[-1]
-        teams.setdefault(team, []).append(r)
-    picked = {}
-    for team, skaters in teams.items():
-        regulars = [s for s in skaters if s["gamesPlayed"] >= 5]
-        forwards = sorted((s for s in regulars if s["positionCode"] != "D"),
-                          key=lambda s: -s["timeOnIcePerGame"])[:6]
-        pp = sorted(regulars, key=lambda s: -(s.get("ppTimeOnIcePerGame") or 0))[:10]
-        for s in forwards + pp:
-            picked[s["playerId"]] = {
-                "id": s["playerId"], "name": s["skaterFullName"], "team": team,
-                "pos": s["positionCode"], "top6": s in forwards, "pp": s in pp}
-    return list(picked.values())
+def mark_groups(players):
+    """Lines aren't published: estimate top 6 by ice time, power play by power play points."""
+    for team in {p["team"] for p in players}:
+        mates = [p for p in players if p["team"] == team]
+        regulars = [p for p in mates if p["gp"] >= 5]
+        top6 = sorted((p for p in regulars if p["pos"] != "D"), key=lambda p: -p["toi"])[:6]
+        pp = sorted(regulars, key=lambda p: (-p["ppp"], -p["toi"]))[:10]
+        for p in mates:
+            p["top6"], p["pp"] = p in top6, p in pp
 
 
 def logs(pid, seasons):
@@ -85,30 +80,34 @@ def main():
     today = datetime.datetime.now(ZoneInfo("America/Edmonton")).date()
     seasons = season_ids(today)
     players, failed = [], 0
-    chosen = pick_players(summary("skater/timeonice", seasons[0]))
-    for p in chosen:
+    skaters, keepers = team_players()
+    for p in skaters:
         try:
+            games = logs(p["id"], seasons)
+            p["ppp"] = sum(g.get("powerPlayPoints", 0) for g in games
+                           if g["season"] == seasons[0] and g["type"] == 2)
             # [date, venue, opponent, shots, goals, assists, season, gameType]
             p["games"] = [[g["gameDate"], "H" if g["homeRoadFlag"] == "H" else "A", g["opponentAbbrev"],
                            g["shots"], g["goals"], g["assists"], g["season"], g["type"]]
-                          for g in logs(p["id"], seasons)]
+                          for g in games]
             players.append(p)
         except Exception as e:
             failed += 1
-            print("skip", p["name"], e, file=sys.stderr)
+            print("skip", p["name"], repr(e), file=sys.stderr)
+
+    mark_groups(players)
 
     goalies = []
-    for r in summary("goalie/summary", seasons[0]):
+    for r in keepers:
         try:
             # [date, venue, opponent, shotsAgainst, goalsAgainst, decision, season, gameType]
             games = [[g["gameDate"], "H" if g["homeRoadFlag"] == "H" else "A", g["opponentAbbrev"],
                       g["shotsAgainst"], g["goalsAgainst"], g.get("decision"), g["season"], g["type"]]
-                     for g in logs(r["playerId"], seasons)]
-            goalies.append({"id": r["playerId"], "name": r["goalieFullName"],
-                            "team": r["teamAbbrevs"].split(",")[-1], "games": games})
+                     for g in logs(r["id"], seasons)]
+            goalies.append({"id": r["id"], "name": r["name"], "team": r["team"], "games": games})
         except Exception as e:
             failed += 1
-            print("skip", r.get("goalieFullName"), e, file=sys.stderr)
+            print("skip", r["name"], repr(e), file=sys.stderr)
 
     total = len(players) + len(goalies) + failed
     if not players or failed > total * 0.05:
