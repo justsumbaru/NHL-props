@@ -73,6 +73,61 @@ function fillTeams() {
   $('team').value = 'all';
 }
 
+// h2h weighs up to half (full weight at 8 meetings); the rest is 60/40 venue and season.
+function estimate(p, next, gs) {
+  const season = p.games.filter((g) => g[6] === data.season);
+  const h2h = p.games.filter((g) => next && g[2] === next.opp);
+  const w = 0.5 * Math.min(h2h.length, 8) / 8;
+  if (!season.length) return { chance: null, w, season, h2h };
+  const atVenue = next ? season.filter((g) => g[1] === next.venue) : season;
+  const venueRate = atVenue.length ? hitRate(atVenue) : hitRate(season);
+  const base = w * (hitRate(h2h) || 0) + (1 - w) * (0.6 * venueRate + 0.4 * hitRate(season));
+  let adj = 0;
+  if (gs && state.stat !== 'shots' && gs.season !== null) {
+    adj += gs.hot ? -6 : gs.recent !== null && gs.recent <= gs.season - 0.01 ? 6 : 0;
+    if (gs.venue !== null) adj += cap((gs.season - gs.venue) * 500, 4);
+    if (gs.h2h !== null) adj += cap((gs.season - gs.h2h) * 250, 4);
+  }
+  return { chance: Math.max(1, Math.min(99, Math.round(base + adj))), w, season, h2h };
+}
+
+// The opposing goalie with the most games this season stands in until you pick the starter.
+function usualGoalie(team) {
+  const games = (g) => g.games.filter((x) => x[6] === data.season).length;
+  return data.goalies.filter((g) => g.team === team).sort((a, b) => games(b) - games(a))[0];
+}
+
+function renderTop() {
+  const date = $('date').value || [...new Set((data.games || []).map((g) => g.date))].sort()[0];
+  const picks = [];
+  for (const g of (data.games || []).filter((x) => x.date === date)) {
+    for (const team of [g.home, g.away]) {
+      const next = context(g, team);
+      const keeper = usualGoalie(next.opp);
+      const gs = keeper ? goalieStats(keeper, team, next.venue === 'H' ? 'A' : 'H') : null;
+      for (const p of data.players.filter((x) => x.team === team)) {
+        const { chance, season, h2h } = estimate(p, next, gs);
+        if (season.length >= 10) picks.push({ p, next, chance, season, h2h });
+      }
+    }
+  }
+  picks.sort((a, b) => b.chance - a.chance);
+  const line = state.lines[state.stat];
+  $('topTitle').textContent = 'Top 10: over ' + line + ' ' + state.stat + (date ? ', ' + day(date) : '');
+  $('top').replaceChildren(...picks.slice(0, 10).map((x, i) => {
+    const b = document.createElement('button');
+    b.textContent = (i + 1) + '. ' + x.p.name + ' (' + x.p.team + (x.next.venue === 'H' ? ' vs ' : ' at ') + x.next.opp + ') · ' + x.chance + '%' +
+      '\nSeason ' + pct(hitRate(x.season)) + ' · H2H ' + pct(hitRate(x.h2h)) + ' in ' + x.h2h.length;
+    b.onclick = () => {
+      $('date').value = date; fillGames(); fillTeams(); $('group').value = 'all'; fillPlayers();
+      $('player').value = x.p.id; fillGoalies(); $('odds').value = ''; render();
+      $('matchup').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    return b;
+  }));
+  if (!picks.length) $('top').textContent = 'No games listed.';
+}
+
 function fillPlayers() {
   const team = $('team').value, group = $('group').value;
   const playing = playingTeams();
@@ -91,6 +146,7 @@ function fillGoalies() {
 }
 
 function render() {
+  renderTop();
   const p = data.players.find((x) => x.id == $('player').value);
   if (!p) return;
   const line = state.lines[state.stat];
@@ -101,22 +157,9 @@ function render() {
   const sets = { season, h2h, l5: season.slice(0, 5), l10: season.slice(0, 10), l20: season.slice(0, 20) };
   const byVenue = (list) => list.filter((g) => state.venue === 'all' || g[1] === state.venue);
 
-  // Estimate: h2h weighs up to half (full weight at 8 meetings); the rest is 60/40 venue and season.
-  const atVenue = next ? season.filter((g) => g[1] === next.venue) : season;
-  const w = 0.5 * Math.min(h2h.length, 8) / 8;
-  let chance = null, adj = 0;
   const goalie = data.goalies.find((g) => g.id == $('goalie').value);
   const gs = goalie && next ? goalieStats(goalie, p.team, next.venue === 'H' ? 'A' : 'H') : null;
-  if (season.length) {
-    const venueRate = atVenue.length ? hitRate(atVenue) : hitRate(season);
-    const base = w * (hitRate(h2h) || 0) + (1 - w) * (0.6 * venueRate + 0.4 * hitRate(season));
-    if (gs && state.stat !== 'shots' && gs.season !== null) {
-      adj += gs.hot ? -6 : gs.recent !== null && gs.recent <= gs.season - 0.01 ? 6 : 0;
-      if (gs.venue !== null) adj += cap((gs.season - gs.venue) * 500, 4);
-      if (gs.h2h !== null) adj += cap((gs.season - gs.h2h) * 250, 4);
-    }
-    chance = Math.max(1, Math.min(99, Math.round(base + adj)));
-  }
+  const { chance, w } = estimate(p, next, gs);
 
   $('matchup').textContent = next
     ? p.name + ' ' + (next.venue === 'H' ? 'vs ' : 'at ') + opp + ' · ' + new Date(next.start).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
