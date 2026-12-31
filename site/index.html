@@ -13,10 +13,10 @@ button[aria-pressed=true]{background:#3ddc97;color:#0e0f11;font-weight:700}
 .row{display:flex;gap:6px}.row>*{flex:1;min-width:0}
 .card{background:#1b1d21;border-radius:12px;padding:14px;line-height:1.6}
 .muted{color:#a4a9b3;font-size:13px}
-#chart{position:relative;height:180px;display:flex;align-items:flex-end;gap:3px}
-#chart div{flex:1;min-width:0;border-radius:2px;text-align:center;color:#0e0f11;font-weight:700;overflow:hidden}
-#dates{display:flex;gap:3px;margin-top:-10px;font-size:10px;color:#a4a9b3;text-align:center;line-height:1.3}
-#dates span{flex:1;min-width:0;white-space:pre-line;overflow:hidden}
+#chart{position:relative;height:200px;display:flex;align-items:flex-end;gap:3px}
+#chart div{flex:1;min-width:0;border-radius:2px;text-align:center;font-weight:700;position:relative}
+#chart div span{position:absolute;left:0;right:0;pointer-events:none}
+#chart .date{bottom:2px;font-size:10px;font-weight:600;line-height:1.2;white-space:pre-line}
 #chart div{cursor:pointer}
 #chart div.picked{outline:2px solid #fff}
 #line{pointer-events:none;position:absolute;left:0;right:0;border-top:2px solid #fff}
@@ -34,7 +34,6 @@ button[aria-pressed=true]{background:#3ddc97;color:#0e0f11;font-weight:700}
   <div class="card"><div id="matchup"></div><div class="big" id="chance"></div><div class="muted" id="why"></div></div>
   <div class="row"><button id="down" aria-label="Lower line">−</button><div id="lineText" style="text-align:center;align-self:center;font-weight:700"></div><button id="up" aria-label="Raise line">+</button></div>
   <div id="chart"></div>
-  <div id="dates" aria-hidden="true"></div>
   <div id="detail" class="card" aria-live="polite"></div>
   <div class="muted" id="caption"></div>
   <div class="row" id="ranges"></div>

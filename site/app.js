@@ -141,18 +141,23 @@ function render() {
       d.className = 'picked';
       $('detail').textContent = info;
     };
-    d.textContent = shown.length <= 20 ? v : '';
+    if (shown.length <= 10) {
+      // Value sits just above the bar; the date sits inside the foot of the column.
+      const height = Math.max(8, 180 * v / max);
+      const number = document.createElement('span'), date = document.createElement('span');
+      number.textContent = v;
+      number.style.bottom = Math.max(height, 28) + 2 + 'px';
+      date.className = 'date';
+      date.textContent = day(g[0]).replace(' ', '\n');
+      date.style.color = height >= 28 ? '#0e0f11' : '#f2f3f5';
+      d.replaceChildren(number, date);
+    }
     return d;
   });
   const mark = document.createElement('span');
   mark.id = 'line';
   mark.style.bottom = 180 * line / max + 'px';
   $('chart').replaceChildren(...bars, mark);
-  $('dates').replaceChildren(...(shown.length <= 10 ? shown.map((g) => {
-    const s = document.createElement('span');
-    s.textContent = day(g[0]) + '\n' + (g[1] === 'A' ? '@' : '') + g[2];
-    return s;
-  }) : []));
   $('detail').textContent = shown.length ? 'Tap a bar to see the game.' : 'No games match.';
   const hits = shown.filter((g) => value(g) > line).length;
   $('caption').textContent = 'Over in ' + hits + ' of ' + shown.length + ' (oldest to newest)';
