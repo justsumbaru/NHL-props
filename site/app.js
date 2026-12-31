@@ -120,7 +120,7 @@ function renderTop() {
       '\nSeason ' + pct(hitRate(x.season)) + ' · H2H ' + pct(hitRate(x.h2h)) + ' in ' + x.h2h.length;
     b.onclick = () => {
       $('date').value = date; fillGames(); fillTeams(); $('group').value = 'all'; fillPlayers();
-      $('player').value = x.p.id; fillGoalies(); $('odds').value = ''; render();
+      $('player').value = x.p.id; fillGoalies(); render();
       $('matchup').scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
     return b;
@@ -210,8 +210,6 @@ function render() {
     (id, text) => text + '\n' + pct(hitRate(byVenue(sets[id]))));
   buttons('venues', [['all', 'All'], ['H', 'Home'], ['A', 'Away']], 'venue');
 
-  const odds = parseFloat($('odds').value);
-  $('implied').textContent = odds > 1 ? 'Book implies ' + Math.round(100 / odds) + '% (includes its cut)' : '';
   $('goalieInfo').textContent = gs
     ? 'Last 5: ' + (gs.last5 || '-') + (gs.hot ? ' (hot)' : '') + ' · save % ' + sv(gs.recent) + ' last 5, ' + sv(gs.season) + ' season, ' +
       sv(gs.home) + ' home, ' + sv(gs.road) + ' road. Vs ' + p.team + ': ' + gs.record + ' (W-L-OT), ' + sv(gs.h2h) + '. Starter not confirmed: pick the right one.'
@@ -227,14 +225,13 @@ fetch('data.json', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
   $('date').value = '';
   fillGames();
   fillTeams();
-  const refresh = () => { fillPlayers(); fillGoalies(); $('odds').value = ''; render(); };
+  const refresh = () => { fillPlayers(); fillGoalies(); render(); };
   $('team').onchange = $('group').onchange = refresh;
   $('date').onchange = () => { fillGames(); fillTeams(); refresh(); };
   $('game').onchange = () => { fillTeams(); refresh(); };
-  $('player').onchange = () => { fillGoalies(); $('odds').value = ''; render(); };
+  $('player').onchange = () => { fillGoalies(); render(); };
   $('goalie').onchange = render;
-  $('odds').oninput = render;
-  const move = (step) => () => { state.lines[state.stat] = Math.min(10, Math.max(0.5, state.lines[state.stat] + step)); $('odds').value = ''; render(); };
+  const move = (step) => () => { state.lines[state.stat] = Math.min(10, Math.max(0.5, state.lines[state.stat] + step)); render(); };
   $('down').onclick = move(-0.5);
   $('up').onclick = move(0.5);
   refresh();

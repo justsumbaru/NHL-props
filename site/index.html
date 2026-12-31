@@ -34,7 +34,7 @@ summary{font-weight:700;min-height:32px;cursor:pointer}
   <select id="player" aria-label="Player"></select>
   <div class="row" id="stats"></div>
   <details class="card"><summary id="topTitle">Top 10</summary><div id="top"></div>
-    <div class="muted">Uses the line and stat chosen above, and each opponent's usual goalie. Players need 10+ games this season. A high chance usually pays low odds.</div></details>
+    <div class="muted">Uses the line and stat chosen above, and each opponent's usual goalie. Players need 10+ games this season.</div></details>
   <div class="card"><div id="matchup"></div><div class="big" id="chance"></div><div class="muted" id="why"></div></div>
   <div class="row"><button id="down" aria-label="Lower line">−</button><div id="lineText" style="text-align:center;align-self:center;font-weight:700"></div><button id="up" aria-label="Raise line">+</button></div>
   <div id="chart"></div>
@@ -42,7 +42,6 @@ summary{font-weight:700;min-height:32px;cursor:pointer}
   <div class="muted" id="caption"></div>
   <div class="row" id="ranges"></div>
   <div class="row" id="venues"></div>
-  <div class="card"><label>Your book's odds (decimal) <input id="odds" inputmode="decimal" size="6"></label><div id="implied" class="muted"></div></div>
   <div class="card"><select id="goalie" aria-label="Opposing goalie" style="width:100%"></select><div id="goalieInfo"></div></div>
   <div class="muted">Estimates blend past hit rates (h2h, home/away, season) with a goalie adjustment on points and goals. Untested. Top 6 (by ice time) and power play (by power play points) are estimates, not official lines. Personal use only.</div>
 </main>
