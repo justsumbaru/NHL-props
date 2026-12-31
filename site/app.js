@@ -6,6 +6,8 @@ const hitRate = (list) => list.length ? 100 * list.filter((g) => value(g) > stat
 const pct = (x) => x === null ? '-' : Math.round(x) + '%';
 const savePct = (list) => { const shots = list.reduce((t, g) => t + g[3], 0); return shots ? 1 - list.reduce((t, g) => t + g[4], 0) / shots : null; };
 const sv = (x) => x === null ? '-' : x.toFixed(3).slice(1);
+// "2026-12-28" -> "Dec 28", read at noon so the day never shifts with the time zone.
+const day = (iso, extra) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...extra });
 const cap = (x, m) => Math.max(-m, Math.min(m, x));
 
 function option(value, text) { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; }
@@ -129,7 +131,16 @@ function render() {
     const d = document.createElement('div'), v = value(g);
     d.style.height = Math.max(8, 180 * v / max) + 'px';
     d.style.background = v > line ? '#3ddc97' : v === line ? '#f0b64a' : '#8a8f98';
-    d.title = g[0] + ' ' + (g[1] === 'A' ? '@' : '') + g[2] + ': ' + v;
+    const info = day(g[0], { year: 'numeric' }) + ' ' + (g[1] === 'A' ? 'at ' : 'vs ') + g[2] + (g[7] === 3 ? ' (playoffs)' : '') +
+      ' · ' + g[3] + ' shots, ' + g[4] + ' goals, ' + g[5] + ' assists';
+    d.setAttribute('role', 'button');
+    d.setAttribute('aria-label', info);
+    d.tabIndex = 0;
+    d.onclick = () => {
+      bars.forEach((b) => { b.className = ''; });
+      d.className = 'picked';
+      $('detail').textContent = info;
+    };
     d.textContent = shown.length <= 20 ? v : '';
     return d;
   });
@@ -137,9 +148,14 @@ function render() {
   mark.id = 'line';
   mark.style.bottom = 180 * line / max + 'px';
   $('chart').replaceChildren(...bars, mark);
+  $('dates').replaceChildren(...(shown.length <= 10 ? shown.map((g) => {
+    const s = document.createElement('span');
+    s.textContent = day(g[0]) + '\n' + (g[1] === 'A' ? '@' : '') + g[2];
+    return s;
+  }) : []));
+  $('detail').textContent = shown.length ? 'Tap a bar to see the game.' : 'No games match.';
   const hits = shown.filter((g) => value(g) > line).length;
-  $('caption').textContent = 'Over in ' + hits + ' of ' + shown.length + ' (oldest to newest)' +
-    (state.range === 'h2h' ? ': ' + shown.map((g) => g[0] + ' ' + (g[1] === 'A' ? '@' : 'vs') + ' ' + value(g)).join(', ') : '');
+  $('caption').textContent = 'Over in ' + hits + ' of ' + shown.length + ' (oldest to newest)';
 
   buttons('stats', [['shots', 'Shots'], ['points', 'Points'], ['goals', 'Goals']], 'stat');
   buttons('ranges', [['season', 'Season'], ['h2h', 'H2H'], ['l5', 'L5'], ['l10', 'L10'], ['l20', 'L20']], 'range',
