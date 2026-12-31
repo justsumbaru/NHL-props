@@ -8,13 +8,13 @@ tests = [f"{k}?{q}" for k in ("skater/timeonice", "skater/summary", "goalie/summ
 tests += ["season", "componentSeason"]
 for t in tests:
     try:
-        with urllib.request.urlopen(B + t, timeout=30) as r:
+        with urllib.request.urlopen(urllib.request.Request(B + t, headers={"User-Agent": "nhl-props-personal"}), timeout=30) as r:
             print("OK", t, r.read()[:700])
     except Exception as e:
         print("NO", t, e, getattr(e, "read", lambda: b"")()[:200])
 for t in ("roster/EDM/current", "player/8478402/game-log/20262027/2", "club-stats/EDM/now"):
     try:
-        with urllib.request.urlopen("https://api-web.nhle.com/v1/" + t, timeout=30) as r:
+        with urllib.request.urlopen(urllib.request.Request("https://api-web.nhle.com/v1/" + t, headers={"User-Agent": "nhl-props-personal"}), timeout=30) as r:
             print("OK", t, r.read()[:900])
     except Exception as e:
         print("NO", t, e)
