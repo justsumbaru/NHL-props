@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>NHL props</title>
+<style>
+body{margin:0;background:#0e0f11;color:#f2f3f5;font:15px system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+select,input,button{font:inherit;min-height:44px;border-radius:8px;border:1px solid #2a2d33;background:#1b1d21;color:#f2f3f5;padding:0 10px}
+button[aria-pressed=true]{background:#3ddc97;color:#0e0f11;font-weight:700}
+.row{display:flex;gap:6px}.row>*{flex:1;min-width:0}
+.card{background:#1b1d21;border-radius:12px;padding:14px;line-height:1.6}
+.muted{color:#a4a9b3;font-size:13px}
+#chart{position:relative;height:180px;display:flex;align-items:flex-end;gap:3px}
+#chart div{flex:1;min-width:0;border-radius:2px;text-align:center;color:#0e0f11;font-weight:700;overflow:hidden}
+#line{position:absolute;left:0;right:0;border-top:2px solid #fff}
+.big{font-size:32px;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <div class="muted" id="updated">Loading…</div>
+  <div class="row"><select id="team" aria-label="Team"></select><select id="group" aria-label="Group">
+    <option value="all">All</option><option value="top6">Top 6 forwards</option><option value="pp">Power play</option></select></div>
+  <select id="player" aria-label="Player"></select>
+  <div class="row" id="stats"></div>
+  <div class="card"><div id="matchup"></div><div class="big" id="chance"></div><div class="muted" id="why"></div></div>
+  <div class="row"><button id="down" aria-label="Lower line">−</button><div id="lineText" style="text-align:center;align-self:center;font-weight:700"></div><button id="up" aria-label="Raise line">+</button></div>
+  <div id="chart"></div>
+  <div class="muted" id="caption"></div>
+  <div class="row" id="ranges"></div>
+  <div class="row" id="venues"></div>
+  <div class="card"><label>Your book's odds (decimal) <input id="odds" inputmode="decimal" size="6"></label><div id="implied" class="muted"></div></div>
+  <div class="card"><select id="goalie" aria-label="Opposing goalie" style="width:100%"></select><div id="goalieInfo"></div></div>
+  <div class="muted">Estimates blend past hit rates (h2h, home/away, season) with a goalie adjustment on points and goals. Untested. Top 6 and power play are estimated from ice time, not official lines. Personal use only.</div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

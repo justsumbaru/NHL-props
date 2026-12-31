@@ -1,0 +1,136 @@
+const $ = (id) => document.getElementById(id);
+const state = { stat: 'shots', range: 'l10', venue: 'all', lines: { shots: 2.5, points: 0.5, goals: 0.5 } };
+let data;
+const value = (g) => state.stat === 'shots' ? g[3] : state.stat === 'goals' ? g[4] : g[4] + g[5];
+const hitRate = (list) => list.length ? 100 * list.filter((g) => value(g) > state.lines[state.stat]).length / list.length : null;
+const pct = (x) => x === null ? '-' : Math.round(x) + '%';
+const savePct = (list) => { const shots = list.reduce((t, g) => t + g[3], 0); return shots ? 1 - list.reduce((t, g) => t + g[4], 0) / shots : null; };
+const sv = (x) => x === null ? '-' : x.toFixed(3).slice(1);
+const cap = (x, m) => Math.max(-m, Math.min(m, x));
+
+function option(value, text) { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; }
+
+function buttons(id, items, key, label) {
+  $(id).replaceChildren(...items.map(([v, text]) => {
+    const b = document.createElement('button');
+    b.textContent = label ? label(v, text) : text;
+    b.style.whiteSpace = 'pre-line';
+    b.setAttribute('aria-pressed', state[key] === v);
+    b.onclick = () => { state[key] = v; render(); };
+    return b;
+  }));
+}
+
+function goalieStats(goalie, team, venue) {
+  const season = goalie.games.filter((g) => g[6] === data.season);
+  const decisions = season.filter((g) => g[5]);
+  let streak = 0;
+  while (decisions[streak] && decisions[streak][5] === decisions[0][5]) streak++;
+  const h2h = goalie.games.filter((g) => g[2] === team);
+  return {
+    season: savePct(season), recent: savePct(decisions.slice(0, 5)),
+    venue: savePct(season.filter((g) => g[1] === venue)),
+    home: savePct(season.filter((g) => g[1] === 'H')), road: savePct(season.filter((g) => g[1] === 'A')),
+    h2h: savePct(h2h), record: ['W', 'L', 'O'].map((d) => h2h.filter((g) => g[5] === d).length).join('-'),
+    last5: decisions.slice(0, 5).map((g) => g[5]).join(' '),
+    hot: streak >= 3 && decisions[0][5] === 'W'
+  };
+}
+
+function fillPlayers() {
+  const team = $('team').value, group = $('group').value;
+  const list = data.players.filter((p) => (team === 'all' || p.team === team) && (group === 'all' || p[group]))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  $('player').replaceChildren(...list.map((p) => option(p.id, p.name + ' (' + p.team + ')')));
+}
+
+function fillGoalies() {
+  const p = data.players.find((x) => x.id == $('player').value);
+  const next = p && data.next[p.team];
+  const list = next ? data.goalies.filter((g) => g.team === next.opp) : [];
+  const starts = (g) => g.games.filter((x) => x[6] === data.season).length;
+  list.sort((a, b) => starts(b) - starts(a));
+  $('goalie').replaceChildren(...list.map((g) => option(g.id, g.name)));
+}
+
+function render() {
+  const p = data.players.find((x) => x.id == $('player').value);
+  if (!p) return;
+  const line = state.lines[state.stat];
+  const next = data.next[p.team];
+  const opp = next ? next.opp : null;
+  const season = p.games.filter((g) => g[6] === data.season);
+  const h2h = p.games.filter((g) => g[2] === opp);
+  const sets = { season, h2h, l5: season.slice(0, 5), l10: season.slice(0, 10), l20: season.slice(0, 20) };
+  const byVenue = (list) => list.filter((g) => state.venue === 'all' || g[1] === state.venue);
+
+  // Estimate: h2h weighs up to half (full weight at 8 meetings); the rest is 60/40 venue and season.
+  const atVenue = next ? season.filter((g) => g[1] === next.venue) : season;
+  const w = 0.5 * Math.min(h2h.length, 8) / 8;
+  let chance = null, adj = 0;
+  const goalie = data.goalies.find((g) => g.id == $('goalie').value);
+  const gs = goalie && next ? goalieStats(goalie, p.team, next.venue === 'H' ? 'A' : 'H') : null;
+  if (season.length) {
+    const venueRate = atVenue.length ? hitRate(atVenue) : hitRate(season);
+    const base = w * (hitRate(h2h) || 0) + (1 - w) * (0.6 * venueRate + 0.4 * hitRate(season));
+    if (gs && state.stat !== 'shots' && gs.season !== null) {
+      adj += gs.hot ? -6 : gs.recent !== null && gs.recent <= gs.season - 0.01 ? 6 : 0;
+      if (gs.venue !== null) adj += cap((gs.season - gs.venue) * 500, 4);
+      if (gs.h2h !== null) adj += cap((gs.season - gs.h2h) * 250, 4);
+    }
+    chance = Math.max(1, Math.min(99, Math.round(base + adj)));
+  }
+
+  $('matchup').textContent = next
+    ? p.name + ' ' + (next.venue === 'H' ? 'vs ' : 'at ') + opp + ' · ' + new Date(next.start).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : p.name + ': no game on the schedule this week';
+  $('chance').textContent = chance === null ? '-' : chance + '%';
+  $('why').textContent = 'Estimated chance of over ' + line + ' ' + state.stat + '. H2H: ' + h2h.length + ' meetings, ' + Math.round(w * 100) + '% weight.';
+  $('lineText').textContent = 'Line: ' + line;
+
+  const shown = byVenue(sets[state.range]).slice().reverse();
+  const max = Math.max(line + 1, ...shown.map(value));
+  const bars = shown.map((g) => {
+    const d = document.createElement('div'), v = value(g);
+    d.style.height = Math.max(8, 180 * v / max) + 'px';
+    d.style.background = v > line ? '#3ddc97' : v === line ? '#f0b64a' : '#8a8f98';
+    d.title = g[0] + ' ' + (g[1] === 'A' ? '@' : '') + g[2] + ': ' + v;
+    d.textContent = shown.length <= 20 ? v : '';
+    return d;
+  });
+  const mark = document.createElement('span');
+  mark.id = 'line';
+  mark.style.bottom = 180 * line / max + 'px';
+  $('chart').replaceChildren(...bars, mark);
+  const hits = shown.filter((g) => value(g) > line).length;
+  $('caption').textContent = 'Over in ' + hits + ' of ' + shown.length + ' (oldest to newest)' +
+    (state.range === 'h2h' ? ': ' + shown.map((g) => g[0] + ' ' + (g[1] === 'A' ? '@' : 'vs') + ' ' + value(g)).join(', ') : '');
+
+  buttons('stats', [['shots', 'Shots'], ['points', 'Points'], ['goals', 'Goals']], 'stat');
+  buttons('ranges', [['season', 'Season'], ['h2h', 'H2H'], ['l5', 'L5'], ['l10', 'L10'], ['l20', 'L20']], 'range',
+    (id, text) => text + '\n' + pct(hitRate(byVenue(sets[id]))));
+  buttons('venues', [['all', 'All'], ['H', 'Home'], ['A', 'Away']], 'venue');
+
+  const odds = parseFloat($('odds').value);
+  $('implied').textContent = odds > 1 ? 'Book implies ' + Math.round(100 / odds) + '% (includes its cut)' : '';
+  $('goalieInfo').textContent = gs
+    ? 'Last 5: ' + (gs.last5 || '-') + (gs.hot ? ' (hot)' : '') + ' · save % ' + sv(gs.recent) + ' last 5, ' + sv(gs.season) + ' season, ' +
+      sv(gs.home) + ' home, ' + sv(gs.road) + ' road. Vs ' + p.team + ': ' + gs.record + ' (W-L-OT), ' + sv(gs.h2h) + '. Starter not confirmed: pick the right one.'
+    : 'No goalie data.';
+}
+
+fetch('data.json', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
+  data = d;
+  $('updated').textContent = 'Updated ' + new Date(d.updated).toLocaleString();
+  const teams = [...new Set(d.players.map((p) => p.team))].sort();
+  $('team').replaceChildren(option('all', 'All teams'), ...teams.map((t) => option(t, t)));
+  const refresh = () => { fillPlayers(); fillGoalies(); $('odds').value = ''; render(); };
+  $('team').onchange = $('group').onchange = refresh;
+  $('player').onchange = () => { fillGoalies(); $('odds').value = ''; render(); };
+  $('goalie').onchange = render;
+  $('odds').oninput = render;
+  const move = (step) => () => { state.lines[state.stat] = Math.min(10, Math.max(0.5, state.lines[state.stat] + step)); $('odds').value = ''; render(); };
+  $('down').onclick = move(-0.5);
+  $('up').onclick = move(0.5);
+  refresh();
+}).catch((e) => { $('updated').textContent = 'Could not load data: ' + e.message; });
