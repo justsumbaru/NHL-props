@@ -4,9 +4,9 @@ let data;
 const value = (g) => state.stat === 'shots' ? g[3] : state.stat === 'goals' ? g[4] : g[4] + g[5];
 const hitRate = (list, line) => list.length ? 100 * list.filter((g) => value(g) > line).length / list.length : null;
 
-// Starting line: half a step under the player's median this season, so it matches his usual output.
+// Starting line: half a step under the player's median over three seasons, so it matches his usual output.
 function usualLine(p) {
-  const values = p.games.filter((g) => g[6] === data.season).map(value).sort((a, b) => a - b);
+  const values = p.games.map(value).sort((a, b) => a - b);
   if (!values.length) return 0.5;
   const mid = values.length / 2;
   const median = values.length % 2 ? values[Math.floor(mid)] : (values[mid - 1] + values[mid]) / 2;
@@ -132,7 +132,7 @@ function render() {
   const line = lineFor(p);
   const next = gameFor(p.team);
   const opp = next ? next.opp : null;
-  const season = p.games.filter((g) => g[6] === data.season);
+  const season = p.games; // three seasons, newest first
   const h2h = p.games.filter((g) => g[2] === opp);
   const sets = { season, h2h, l5: season.slice(0, 5), l10: season.slice(0, 10), l20: season.slice(0, 20) };
   const byVenue = (list) => list.filter((g) => state.venue === 'all' || g[1] === state.venue);
@@ -178,13 +178,15 @@ function render() {
   const mark = document.createElement('span');
   mark.id = 'line';
   mark.style.bottom = 180 * line / max + 'px';
+  // Hundreds of games only fit with the gaps closed up.
+  $('chart').style.gap = shown.length > 60 ? '0' : shown.length > 20 ? '1px' : '3px';
   $('chart').replaceChildren(...bars, mark);
   $('detail').textContent = shown.length ? 'Tap a bar to see the game.' : 'No games match.';
   const hits = shown.filter((g) => value(g) > line).length;
   $('caption').textContent = 'Over in ' + hits + ' of ' + shown.length + ' (oldest to newest)';
 
   buttons('stats', [['shots', 'Shots'], ['points', 'Points'], ['goals', 'Goals']], 'stat');
-  buttons('ranges', [['season', 'Season'], ['h2h', 'H2H'], ['l5', 'L5'], ['l10', 'L10'], ['l20', 'L20']], 'range',
+  buttons('ranges', [['season', '3 yrs'], ['h2h', 'H2H'], ['l5', 'L5'], ['l10', 'L10'], ['l20', 'L20']], 'range',
     (id, text) => text + '\n' + pct(hitRate(byVenue(sets[id]), line)));
   buttons('venues', [['all', 'All'], ['H', 'Home'], ['A', 'Away']], 'venue');
 }
