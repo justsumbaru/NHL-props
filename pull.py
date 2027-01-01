@@ -23,7 +23,7 @@ def get(url, tries=5):
 
 def season_ids(today):
     start = today.year if today.month >= 9 else today.year - 1
-    return f"{start}{start + 1}", f"{start - 1}{start}"
+    return tuple(f"{y}{y + 1}" for y in (start, start - 1, start - 2))
 
 
 def team_players():
@@ -54,9 +54,8 @@ def mark_groups(players):
 
 
 def logs(pid, seasons):
-    cur, prev = seasons
     out = []
-    for season, kind in ((cur, 2), (cur, 3), (prev, 2), (prev, 3)):
+    for season, kind in [(s, k) for s in seasons for k in (2, 3)]:
         for g in get(f"{WEB}/player/{pid}/game-log/{season}/{kind}").get("gameLog", []):
             out.append(dict(g, season=season, type=kind))
     return sorted(out, key=lambda g: g["gameDate"], reverse=True)
@@ -104,7 +103,7 @@ def main():
     os.makedirs("site", exist_ok=True)
     with open("site/data.json", "w") as f:
         json.dump({"updated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                   "season": seasons[0], "next": upcoming, "games": games,
+                   "season": seasons[0], "seasons": seasons, "next": upcoming, "games": games,
                    "players": players}, f, separators=(",", ":"))
     print(f"{len(players)} skaters, {failed} skipped")
 

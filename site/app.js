@@ -63,10 +63,14 @@ function fillTeams() {
   $('team').value = 'all';
 }
 
+// The player chart looks back to last season; only the Top 10 uses all three.
+const recentGames = (p) => p.games.filter((g) => data.seasons.indexOf(g[6]) < 2);
+
 // h2h weighs up to half (full weight at 8 meetings); the rest is 60/40 venue and season.
-function estimate(p, next, line = lineFor(p)) {
-  const season = p.games.filter((g) => g[6] === data.season);
-  const h2h = p.games.filter((g) => next && g[2] === next.opp);
+function estimate(p, next, line = lineFor(p), threeYears = false) {
+  const games = threeYears ? p.games : recentGames(p);
+  const season = threeYears ? games : games.filter((g) => g[6] === data.season);
+  const h2h = games.filter((g) => next && g[2] === next.opp);
   const w = 0.5 * Math.min(h2h.length, 8) / 8;
   if (!season.length) return { chance: null, w, season, h2h };
   const atVenue = next ? season.filter((g) => g[1] === next.venue) : season;
@@ -85,8 +89,8 @@ function renderTop() {
     for (const team of [g.home, g.away]) {
       const next = context(g, team);
       for (const p of data.players.filter((x) => x.team === team)) {
-        const { chance, season, h2h } = estimate(p, next, topLine(p));
-        if (season.length >= 10) picks.push({ p, next, chance, season, h2h });
+        const { chance, season, h2h } = estimate(p, next, topLine(p), true);
+        if (p.games.filter((g) => g[6] === data.season).length >= 10) picks.push({ p, next, chance, season, h2h });
       }
     }
   }
@@ -97,7 +101,7 @@ function renderTop() {
   $('top').replaceChildren(...picks.slice(0, 10).map((x, i) => {
     const b = document.createElement('button');
     b.textContent = (i + 1) + '. ' + x.p.name + ' (' + x.p.team + (x.next.venue === 'H' ? ' vs ' : ' at ') + x.next.opp + ') · H2H ' + pct(hitRate(x.h2h, topLine(x.p))) + ' in ' + x.h2h.length +
-      '\nOver ' + topLine(x.p) + ' · Chance ' + x.chance + '% · Season ' + pct(hitRate(x.season, topLine(x.p)));
+      '\nOver ' + topLine(x.p) + ' · Chance ' + x.chance + '% · 3 seasons ' + pct(hitRate(x.season, topLine(x.p)));
     b.onclick = () => {
       $('date').value = date; fillGames(); fillTeams(); $('group').value = 'all'; fillPlayers();
       // Open the chart on the same line the pick was listed at.
@@ -133,7 +137,7 @@ function render() {
   const next = gameFor(p.team);
   const opp = next ? next.opp : null;
   const season = p.games.filter((g) => g[6] === data.season);
-  const h2h = p.games.filter((g) => g[2] === opp);
+  const h2h = recentGames(p).filter((g) => g[2] === opp);
   const sets = { season, h2h, l5: season.slice(0, 5), l10: season.slice(0, 10), l20: season.slice(0, 20) };
   const byVenue = (list) => list.filter((g) => state.venue === 'all' || g[1] === state.venue);
 
