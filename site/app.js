@@ -63,14 +63,10 @@ function fillTeams() {
   $('team').value = 'all';
 }
 
-// The player chart looks back to last season; only the Top 10 uses all three.
-const recentGames = (p) => p.games.filter((g) => data.seasons.indexOf(g[6]) < 2);
-
-// h2h weighs up to half (full weight at 8 meetings); the rest is 60/40 venue and season.
-function estimate(p, next, line = lineFor(p), threeYears = false) {
-  const games = threeYears ? p.games : recentGames(p);
-  const season = threeYears ? games : games.filter((g) => g[6] === data.season);
-  const h2h = games.filter((g) => next && g[2] === next.opp);
+// Uses all three seasons. h2h weighs up to half (full weight at 8 meetings); the rest is 60/40 venue and overall.
+function estimate(p, next, line = lineFor(p)) {
+  const season = p.games; // every game pulled: this season and the two before
+  const h2h = p.games.filter((g) => next && g[2] === next.opp);
   const w = 0.5 * Math.min(h2h.length, 8) / 8;
   if (!season.length) return { chance: null, w, season, h2h };
   const atVenue = next ? season.filter((g) => g[1] === next.venue) : season;
@@ -89,7 +85,7 @@ function renderTop() {
     for (const team of [g.home, g.away]) {
       const next = context(g, team);
       for (const p of data.players.filter((x) => x.team === team)) {
-        const { chance, season, h2h } = estimate(p, next, topLine(p), true);
+        const { chance, season, h2h } = estimate(p, next, topLine(p));
         if (p.games.filter((g) => g[6] === data.season).length >= 10) picks.push({ p, next, chance, season, h2h });
       }
     }
@@ -137,7 +133,7 @@ function render() {
   const next = gameFor(p.team);
   const opp = next ? next.opp : null;
   const season = p.games.filter((g) => g[6] === data.season);
-  const h2h = recentGames(p).filter((g) => g[2] === opp);
+  const h2h = p.games.filter((g) => g[2] === opp);
   const sets = { season, h2h, l5: season.slice(0, 5), l10: season.slice(0, 10), l20: season.slice(0, 20) };
   const byVenue = (list) => list.filter((g) => state.venue === 'all' || g[1] === state.venue);
 
