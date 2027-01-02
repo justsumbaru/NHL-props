@@ -25,6 +25,20 @@ jobs:
         with:
           python-version: "3.12"
       - run: python pull.py
+      # Finished NBA games never change, so keep what has already been read.
+      - uses: actions/cache@v4
+        with:
+          path: nba_cache
+          key: nba-${{ github.run_id }}
+          restore-keys: nba-
+      # If the NBA pull fails, publish the last good NBA numbers and still update the NHL.
+      - run: |
+          if python pull_nba.py; then
+            cp site/nba/data.json nba_cache/data.json
+          else
+            echo "::warning::NBA pull failed"
+            mkdir -p site/nba && cp nba_cache/data.json site/nba/data.json || true
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

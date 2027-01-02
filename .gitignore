@@ -1,2 +1,4 @@
 site/data.json
+site/nba/data.json
+nba_cache/
 __pycache__/
