@@ -7,4 +7,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python try.py
+      - run: python pull_nba.py 2> err.txt || (head -c 3000 err.txt; tail -15 err.txt; exit 1)
+      - run: |
+          python - <<'P'
+          import json, os, collections
+          d = json.load(open('site/nba/data.json'))
+          c = json.load(open('nba_cache/games.json'))
+          print(os.path.getsize('site/nba/data.json'), collections.Counter((g['season'], g['type']) for g in c.values()))
+          print(d['games'][:3], sum(p['starter'] for p in d['players']), sum(p['out'] for p in d['players']))
+          for p in d['players']:
+              if p['name'] in ('Nikola Jokic', 'Anthony Edwards', 'LeBron James'):
+                  g = p['games']
+                  print(p['name'], p['team'], p['starter'], len(g), [round(sum(x[i] for x in g)/len(g), 2) for i in (3, 4, 5)], g[:3])
+          P
+      - run: python pull_nba.py 2>&1 | tail -3

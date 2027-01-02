@@ -28,14 +28,12 @@ def local_date(iso):
 
 
 def events(start, end):
-    """Scoreboard entries between two dates, asked for two weeks at a time."""
-    seen = {}
-    while start <= end:
-        stop = min(start + datetime.timedelta(days=13), end)
-        for e in get(f"{API}/scoreboard?dates={start:%Y%m%d}-{stop:%Y%m%d}&limit=400").get("events", []):
-            seen[e["id"]] = e
-        start = stop + datetime.timedelta(days=1)
-    return list(seen.values())
+    """Scoreboard entries between two dates. ESPN takes one day at a time."""
+    days = [start + datetime.timedelta(days=i) for i in range((end - start).days + 1)]
+    days = [d for d in days if d.month not in (7, 8, 9)]  # no games that count
+    with ThreadPoolExecutor(4) as pool:
+        pages = pool.map(lambda d: get(f"{API}/scoreboard?dates={d:%Y%m%d}"), days)
+        return list({e["id"]: e for page in pages for e in page.get("events", [])}.values())
 
 
 def sides(event):
