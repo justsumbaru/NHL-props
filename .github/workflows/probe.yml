@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python pull_nba.py 2> err.txt; echo rc=$?; head -30 err.txt; wc -l err.txt
+      - run: python pull_nba.py 2> err.txt || (head -c 3000 err.txt; tail -15 err.txt; exit 1)
       - run: |
           python - <<'P'
           import json, os, collections
