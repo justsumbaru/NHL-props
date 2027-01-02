@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>NBA 1Q props</title>
+<style>
+body{margin:0;background:#0e0f11;color:#f2f3f5;font:15px system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+select,input,button{font:inherit;min-height:44px;border-radius:8px;border:1px solid #2a2d33;background:#1b1d21;color:#f2f3f5;padding:0 10px}
+button[aria-pressed=true]{background:#3ddc97;color:#0e0f11;font-weight:700}
+.row{display:flex;gap:6px}.row>*{flex:1;min-width:0}
+.card{background:#1b1d21;border-radius:12px;padding:14px;line-height:1.6}
+.muted{color:#a4a9b3;font-size:13px}
+#chart{position:relative;height:200px;display:flex;align-items:flex-end;gap:3px}
+#chart div{flex:1;min-width:0;border-radius:2px;text-align:center;font-weight:700;position:relative}
+#chart div span{position:absolute;left:0;right:0;pointer-events:none}
+#chart .date{bottom:2px;font-size:10px;font-weight:600;line-height:1.2;white-space:pre-line}
+#chart div{cursor:pointer}
+#chart div.picked{outline:2px solid #fff}
+#line{pointer-events:none;position:absolute;left:0;right:0;border-top:2px solid #fff}
+summary{font-weight:700;min-height:32px;cursor:pointer}
+#top button{display:block;width:100%;text-align:left;white-space:pre-line;margin:6px 0;padding:8px 10px;background:#0e0f11}
+.nav>*{text-align:center;padding:10px;border-radius:8px;border:1px solid #2a2d33;color:#f2f3f5;text-decoration:none}
+.nav>b{background:#f2f3f5;color:#0e0f11}
+.big{font-size:32px;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <div class="row nav"><a href="../">NHL</a><b>NBA 1st quarter</b></div>
+  <div class="muted" id="updated">Loading…</div>
+  <div class="row"><select id="date" aria-label="Date"></select><select id="game" aria-label="Game"></select></div>
+  <div class="row"><select id="team" aria-label="Team"></select><select id="group" aria-label="Group">
+    <option value="all">All</option><option value="starter">Starters</option><option value="bench">Bench</option></select></div>
+  <select id="player" aria-label="Player"></select>
+  <div class="row" id="stats"></div>
+  <details class="card"><summary id="topTitle">Top 10</summary><div id="top"></div>
+    <div class="muted">First quarter only. Ranked by H2H hit rate (3+ meetings), then % chance. Not sportsbook lines. Top 10 lines are never below 4.5 points, 1.5 rebounds or 1.5 assists. Players need 10+ games this season.</div></details>
+  <div class="card"><div id="matchup"></div><div class="big" id="chance"></div><div class="muted" id="why"></div></div>
+  <div class="row"><button id="down" aria-label="Lower line">−</button><div id="lineText" style="text-align:center;align-self:center;font-weight:700"></div><button id="up" aria-label="Raise line">+</button></div>
+  <div id="chart"></div>
+  <div id="detail" class="card" aria-live="polite"></div>
+  <div class="muted" id="caption"></div>
+  <div class="row" id="ranges"></div>
+  <div class="row" id="venues"></div>
+  <div class="muted">First quarter only, three seasons. Estimates blend past hit rates (h2h, home/away, overall). Untested. Starters means started 3 of the team's last 5. Data from ESPN. Personal use only.</div>
+</main>
+<script>
+window.SPORT = {
+  stats: [['points', 'Points'], ['rebounds', 'Rebounds'], ['assists', 'Assists']],
+  values: { points: (g) => g[3], rebounds: (g) => g[4], assists: (g) => g[5] },
+  detail: (g) => '1Q: ' + g[3] + ' pts, ' + g[4] + ' reb, ' + g[5] + ' ast',
+  topFloor: { points: 4.5, rebounds: 1.5, assists: 1.5 },
+  maxLine: 30,
+  label: { points: '1Q points', rebounds: '1Q rebounds', assists: '1Q assists' }
+};
+</script>
+<script src="../app.js"></script>
+</body>
+</html>

@@ -1,7 +1,17 @@
 const $ = (id) => document.getElementById(id);
-const state = { stat: 'shots', range: 'l10', venue: 'all', lines: {} }; // lines you've moved, by player and stat
+// Each page can describe its sport in window.SPORT; without one this is the NHL.
+const sport = window.SPORT || {
+  stats: [['shots', 'Shots'], ['points', 'Points'], ['goals', 'Goals']],
+  values: { shots: (g) => g[3], points: (g) => g[4] + g[5], goals: (g) => g[4] },
+  detail: (g) => g[3] + ' shots, ' + g[4] + ' goals, ' + g[5] + ' assists',
+  topFloor: { shots: 2.5 }, // lowest line the Top 10 will count
+  maxLine: 10,
+  label: {}
+};
+const state = { stat: sport.stats[0][0], range: 'l10', venue: 'all', lines: {} }; // lines you've moved, by player and stat
 let data;
-const value = (g) => state.stat === 'shots' ? g[3] : state.stat === 'goals' ? g[4] : g[4] + g[5];
+const value = (g) => sport.values[state.stat](g);
+const word = () => sport.label[state.stat] || state.stat;
 const hitRate = (list, line) => list.length ? 100 * list.filter((g) => value(g) > line).length / list.length : null;
 
 // Starting line: half a step under the player's median over three seasons, so it matches his usual output.
@@ -75,8 +85,8 @@ function estimate(p, next, line = lineFor(p)) {
   return { chance: Math.max(1, Math.min(99, Math.round(base))), w, season, h2h };
 }
 
-// The Top 10 only counts shots picks of 3 or more (over 2.5). The player chart keeps the usual line.
-const topLine = (p) => state.stat === 'shots' ? Math.max(2.5, lineFor(p)) : lineFor(p);
+// The Top 10 skips very low lines (NHL shots start at 3 or more). The player chart keeps the usual line.
+const topLine = (p) => Math.max(sport.topFloor[state.stat] || 0, lineFor(p));
 
 function renderTop() {
   const date = $('date').value || [...new Set((data.games || []).map((g) => g.date))].sort()[0];
@@ -84,7 +94,7 @@ function renderTop() {
   for (const g of (data.games || []).filter((x) => x.date === date)) {
     for (const team of [g.home, g.away]) {
       const next = context(g, team);
-      for (const p of data.players.filter((x) => x.team === team)) {
+      for (const p of data.players.filter((x) => x.team === team && !x.out)) {
         const { chance, season, h2h } = estimate(p, next, topLine(p));
         if (p.games.filter((g) => g[6] === data.season).length >= 10) picks.push({ p, next, chance, season, h2h });
       }
@@ -93,7 +103,7 @@ function renderTop() {
   // Best h2h hit rate first, then % chance. Under 3 meetings is too thin to lead, so those go last.
   const rank = (x) => x.h2h.length >= 3 ? hitRate(x.h2h, topLine(x.p)) : -1;
   picks.sort((a, b) => rank(b) - rank(a) || b.chance - a.chance || b.h2h.length - a.h2h.length);
-  $('topTitle').textContent = 'Top 10 ' + state.stat + (date ? ', ' + day(date) : '');
+  $('topTitle').textContent = 'Top 10 ' + word() + (date ? ', ' + day(date) : '');
   $('top').replaceChildren(...picks.slice(0, 10).map((x, i) => {
     const b = document.createElement('button');
     b.textContent = (i + 1) + '. ' + x.p.name + ' (' + x.p.team + (x.next.venue === 'H' ? ' vs ' : ' at ') + x.next.opp + ') · H2H ' + pct(hitRate(x.h2h, topLine(x.p))) + ' in ' + x.h2h.length +
@@ -113,11 +123,12 @@ function renderTop() {
 function fillPlayers() {
   const team = $('team').value, group = $('group').value;
   const playing = playingTeams();
+  const byTeam = group === 'top9' || group === 'starter';
   const list = data.players.filter((p) => (!playing || playing.includes(p.team)) && (team === 'all' || p.team === team) && (group === 'all' || p[group]))
-    .sort((a, b) => (group === 'top9' ? a.team.localeCompare(b.team) : 0) || a.name.localeCompare(b.name));
-  const entry = (p) => option(p.id, p.name + ' (' + p.team + ')');
-  // Top 9 forwards is listed under a heading for each team.
-  $('player').replaceChildren(...(group !== 'top9' ? list.map(entry) : [...new Set(list.map((p) => p.team))].map((t) => {
+    .sort((a, b) => (byTeam ? a.team.localeCompare(b.team) : 0) || a.name.localeCompare(b.name));
+  const entry = (p) => option(p.id, p.name + ' (' + p.team + (p.out ? ', out' : '') + ')');
+  // Top 9 forwards and starters are listed under a heading for each team.
+  $('player').replaceChildren(...(!byTeam ? list.map(entry) : [...new Set(list.map((p) => p.team))].map((t) => {
     const heading = document.createElement('optgroup');
     heading.label = t;
     heading.append(...list.filter((p) => p.team === t).map(entry));
@@ -143,7 +154,7 @@ function render() {
     ? p.name + ' ' + (next.venue === 'H' ? 'vs ' : 'at ') + opp + ' · ' + new Date(next.start).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
     : p.name + ': no game on the schedule this week';
   $('chance').textContent = chance === null ? '-' : chance + '%';
-  $('why').textContent = 'Estimated chance of over ' + line + ' ' + state.stat + '. H2H: ' + h2h.length + ' meetings, ' + Math.round(w * 100) + '% weight.';
+  $('why').textContent = 'Estimated chance of over ' + line + ' ' + word() + '. H2H: ' + h2h.length + ' meetings, ' + Math.round(w * 100) + '% weight.';
   $('lineText').textContent = 'Line: ' + line;
 
   const shown = byVenue(sets[state.range]).slice().reverse();
@@ -153,7 +164,7 @@ function render() {
     d.style.height = Math.max(8, 180 * v / max) + 'px';
     d.style.background = v > line ? '#3ddc97' : v === line ? '#f0b64a' : '#8a8f98';
     const info = day(g[0], { year: 'numeric' }) + ' ' + (g[1] === 'A' ? 'at ' : 'vs ') + g[2] + (g[7] === 3 ? ' (playoffs)' : '') +
-      ' · ' + g[3] + ' shots, ' + g[4] + ' goals, ' + g[5] + ' assists';
+      ' · ' + sport.detail(g);
     d.setAttribute('role', 'button');
     d.setAttribute('aria-label', info);
     d.tabIndex = 0;
@@ -185,7 +196,7 @@ function render() {
   const hits = shown.filter((g) => value(g) > line).length;
   $('caption').textContent = 'Over in ' + hits + ' of ' + shown.length + ' (oldest to newest)';
 
-  buttons('stats', [['shots', 'Shots'], ['points', 'Points'], ['goals', 'Goals']], 'stat');
+  buttons('stats', sport.stats, 'stat');
   buttons('ranges', [['season', '3 yrs'], ['h2h', 'H2H'], ['l5', 'L5'], ['l10', 'L10'], ['l20', 'L20']], 'range',
     (id, text) => text + '\n' + pct(hitRate(byVenue(sets[id]), line)));
   buttons('venues', [['all', 'All'], ['H', 'Home'], ['A', 'Away']], 'venue');
@@ -208,7 +219,7 @@ fetch('data.json', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
   const move = (step) => () => {
     const p = data.players.find((x) => x.id == $('player').value);
     if (!p) return;
-    state.lines[p.id + state.stat] = Math.min(10, Math.max(0.5, lineFor(p) + step));
+    state.lines[p.id + state.stat] = Math.min(sport.maxLine, Math.max(0.5, lineFor(p) + step));
     render();
   };
   $('down').onclick = move(-0.5);
